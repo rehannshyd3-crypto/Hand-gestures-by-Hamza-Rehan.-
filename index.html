@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AI Gesture Particles - Hamza Rehan</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; font-family: 'Inter', sans-serif; }
+        canvas { display: block; }
+        
+        #ui-overlay {
+            position: absolute;
+            top: 25px;
+            right: 25px;
+            color: white;
+            text-align: right;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .watermark {
+            font-size: 1.5rem;
+            font-weight: 900;
+            text-transform: uppercase;
+            background: linear-gradient(45deg, #00dbde, #fc00ff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 0 10px rgba(252, 0, 255, 0.4));
+        }
+
+        #gesture-label {
+            margin-top: 5px;
+            font-size: 0.9rem;
+            color: #00dbde;
+            letter-spacing: 2px;
+            font-weight: bold;
+        }
+
+        #loading-screen {
+            position: fixed;
+            inset: 0;
+            background: #000;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            z-index: 100;
+            text-align: center;
+        }
+
+        button {
+            padding: 18px 36px;
+            font-size: 1.1rem;
+            background: #00dbde;
+            border: none;
+            color: black;
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            margin-top: 20px;
+            box-shadow: 0 0 20px rgba(0, 219, 222, 0.4);
+        }
+
+        #guide {
+            position: absolute;
+            bottom: 30px;
+            left: 30px;
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 0.75rem;
+            background: rgba(255, 255, 255, 0.05);
+            padding: 15px;
+            border-radius: 10px;
+            backdrop-filter: blur(5px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        #input_video { display: none; }
+    </style>
+</head>
+<body>
+
+    <div id="loading-screen">
+        <h2 class="watermark" style="font-size: 2.5rem;">HAMZA REHAN</h2>
+        <p>3D AI Particle Engine</p>
+        <button id="start-btn">START EXPERIENCE</button>
+    </div>
+
+    <div id="ui-overlay">
+        <div class="watermark">Hamza Rehan</div>
+        <div id="gesture-label">WAITING...</div>
+    </div>
+
+    <div id="guide">
+        🖐️ Palm: Flower | ✊ Fist: Heart | ☝️ Point: Saturn | 👌 Pinch: Firework
+    </div>
+
+    <video id="input_video" playsinline></video>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+    <script>
+        const particleCount = 10000;
+        let lastGesture = "";
+
+        // --- SCENE ---
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.body.appendChild(renderer.domElement);
+
+        const geometry = new THREE.BufferGeometry();
+        const positions = new Float32Array(particleCount * 3);
+        const targetPositions = new Float32Array(particleCount * 3);
+        const colors = new Float32Array(particleCount * 3);
+
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+        const material = new THREE.PointsMaterial({
+            size: 0.03,
+            vertexColors: true,
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        });
+
+        const points = new THREE.Points(geometry, material);
+        scene.add(points);
+        camera.position.z = 8;
+
+        // --- SHAPES ---
+        const setShape = {
+            heart: () => {
+                for (let i = 0; i < particleCount; i++) {
+                    const t = Math.random() * Math.PI * 2;
+                    targetPositions[i*3] = 3 * Math.pow(Math.sin(t), 3);
+                    targetPositions[i*3+1] = 2.5 * Math.cos(t) - 1 * Math.cos(2*t) - 0.4 * Math.cos(3*t);
+                    targetPositions[i*3+2] = (Math.random()-0.5) * 1.5;
+                }
+            },
+            flower: () => {
+                for (let i = 0; i < particleCount; i++) {
+                    const a = Math.random() * Math.PI * 2;
+                    const r = 4.5 * Math.sin(5 * a);
+                    targetPositions[i*3] = r * Math.cos(a);
+                    targetPositions[i*3+1] = r * Math.sin(a);
+                    targetPositions[i*3+2] = (Math.random()-0.5);
+                }
+            },
+            saturn: () => {
+                for (let i = 0; i < particleCount; i++) {
+                    if (i < particleCount * 0.45) {
+                        const u = Math.random(), v = Math.random();
+                        const th = 2 * Math.PI * u, ph = Math.acos(2 * v - 1);
+                        targetPositions[i*3] = 2.2 * Math.sin(ph) * Math.cos(th);
+                        targetPositions[i*3+1] = 2.2 * Math.sin(ph) * Math.sin(th);
+                        targetPositions[i*3+2] = 2.2 * Math.cos(ph);
+                    } else {
+                        const a = Math.random() * Math.PI * 2;
+                        const r = 3.8 + Math.random() * 1.8;
+                        targetPositions[i*3] = r * Math.cos(a);
+                        targetPositions[i*3+1] = (r * Math.sin(a)) * 0.2;
+                        targetPositions[i*3+2] = r * Math.sin(a);
+                    }
+                }
+            },
+            firework: () => {
+                for (let i = 0; i < particleCount; i++) {
+                    const r = 1 + Math.random() * 7;
+                    const th = Math.random() * Math.PI * 2;
+                    const ph = Math.random() * Math.PI;
+                    targetPositions[i*3] = r * Math.sin(ph) * Math.cos(th);
+                    targetPositions[i*3+1] = r * Math.sin(ph) * Math.sin(th);
+                    targetPositions[i*3+2] = r * Math.cos(ph);
+                }
+            }
+        };
+
+        // --- GESTURE DETECTION ---
+        function detect(lm) {
+            const indexUp = lm[8].y < lm[6].y;
+            const middleUp = lm[12].y < lm[10].y;
+            const ringUp = lm[16].y < lm[14].y;
+            const pinkyUp = lm[20].y < lm[18].y;
+            const pinch = Math.hypot(lm[8].x - lm[4].x, lm[8].y - lm[4].y) < 0.05;
+
+            let g = "";
+            if (indexUp && middleUp && ringUp && pinkyUp) g = "flower";
+            else if (!indexUp && !middleUp && !ringUp && !pinkyUp) g = "heart";
+            else if (pinch) g = "firework";
+            else if (indexUp) g = "saturn";
+
+            if (g !== "" && g !== lastGesture) {
+                setShape[g]();
+                document.getElementById('gesture-label').innerText = "GESTURE: " + g.toUpperCase();
+                lastGesture = g;
+            }
+        }
+
+        // --- INITIALIZE ---
+        async function start() {
+            const video = document.getElementById('input_video');
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                video.srcObject = stream;
+                document.getElementById('loading-screen').style.display = 'none';
+
+                const hands = new Hands({ locateFile: (f) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}` });
+                hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.6 });
+                hands.onResults(res => {
+                    if (res.multiHandLandmarks.length > 0) detect(res.multiHandLandmarks[0]);
+                });
+
+                const cam = new Camera(video, { onFrame: async () => await hands.send({image: video}), width: 640, height: 480 });
+                cam.start();
+            } catch (e) { alert("Camera access required for AI."); }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const p = geometry.attributes.position.array;
+            const c = geometry.attributes.color.array;
+            for (let i = 0; i < particleCount * 3; i++) {
+                p[i] += (targetPositions[i] - p[i]) * 0.1;
+                if (i % 3 === 0) {
+                    const t = Date.now() * 0.0015;
+                    c[i] = 0.5 + 0.5 * Math.sin(t + i);
+                    c[i+1] = 0.3 + 0.4 * Math.cos(t + i);
+                    c[i+2] = 0.9;
+                }
+            }
+            geometry.attributes.position.needsUpdate = true;
+            geometry.attributes.color.needsUpdate = true;
+            points.rotation.y += 0.003;
+            renderer.render(scene, camera);
+        }
+
+        document.getElementById('start-btn').addEventListener('click', start);
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        setShape.heart();
+        animate();
+    </script>
+</body>
+</html>
